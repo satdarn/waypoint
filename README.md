@@ -9,7 +9,7 @@ planned on top of it.
 | Milestone | State |
 |---|---|
 | 1. Config, SQLite layer, migrations, app factory, error handling, health | done, tested |
-| 2. Categories API | not started |
+| 2. Categories API | done, tested |
 | 3. Tasks API | not started |
 | 4. Events, recurrence, agenda/week | not started |
 | 5. Worker | not started |
@@ -94,6 +94,24 @@ the default. Invalid values stop startup with an error.
 | Method | Path | Description |
 |---|---|---|
 | GET | `/api/v1/health` | `{"status": "ok", "schema_version": N}`, or `503` if unmigrated |
+| GET | `/api/v1/categories` | List, ordered by name (case-insensitive). Optional `type` filter. Returns `{"items": [...], "total": N}` |
+| POST | `/api/v1/categories` | Create. `201` with the new category |
+| GET | `/api/v1/categories/<id>` | Fetch one |
+| PATCH | `/api/v1/categories/<id>` | Update any of `name`, `type`, `color`. Send `{}` for a no-op |
+| DELETE | `/api/v1/categories/<id>` | Delete. Returns `{"deleted": true, "id": N}`; a repeat is `404` |
+
+### Categories
+
+Fields: `id`, `name`, `type` (`class`, `club`, `work`, `personal`, `other`; default
+`other`), `color` (`null` or `#rrggbb`, stored lowercase), `created_at`.
+
+* **Name policy:** names are trimmed and internal whitespace runs collapse to one
+  space. They must then be unique ignoring ASCII case, so `cse 120` conflicts
+  with `CSE  120` (`409`). Non-ASCII letters are compared case-sensitively.
+  Names are at most 100 characters.
+* Unknown or read-only fields (`id`, `created_at`, anything else) are rejected with `400`.
+* **Deleting a category that tasks still use returns `409`** rather than silently
+  uncategorizing those tasks. Reassign or delete the tasks first.
 
 ## Tests
 
