@@ -6,9 +6,9 @@ from ..errors import ValidationError
 
 
 def register_blueprints(app):
-    from . import categories, health
+    from . import categories, health, tasks
 
-    for module in (health, categories):
+    for module in (health, categories, tasks):
         app.register_blueprint(module.bp)
 
 

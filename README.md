@@ -10,7 +10,7 @@ planned on top of it.
 |---|---|
 | 1. Config, SQLite layer, migrations, app factory, error handling, health | done, tested |
 | 2. Categories API | done, tested |
-| 3. Tasks API | not started |
+| 3. Tasks API | done, tested |
 | 4. Events, recurrence, agenda/week | not started |
 | 5. Worker | not started |
 | 6. Bash CLI | not started |
@@ -99,6 +99,13 @@ the default. Invalid values stop startup with an error.
 | GET | `/api/v1/categories/<id>` | Fetch one |
 | PATCH | `/api/v1/categories/<id>` | Update any of `name`, `type`, `color`. Send `{}` for a no-op |
 | DELETE | `/api/v1/categories/<id>` | Delete. Returns `{"deleted": true, "id": N}`; a repeat is `404` |
+| GET | `/api/v1/tasks` | List with filters, sorting and paging (see below). Returns `{"items": [...], "total": N, "limit": N, "offset": N}` |
+| POST | `/api/v1/tasks` | Create. `201` with the new task |
+| GET | `/api/v1/tasks/<id>` | Fetch one |
+| PATCH | `/api/v1/tasks/<id>` | Partial update. `null` clears an optional field. `{}` is a no-op |
+| DELETE | `/api/v1/tasks/<id>` | Delete. Returns `{"deleted": true, "id": N}`; a repeat is `404` |
+| POST | `/api/v1/tasks/<id>/complete` | Mark completed. Idempotent: repeating it changes nothing |
+| POST | `/api/v1/tasks/<id>/reopen` | Mark open again and clear `completed_at`. Idempotent |
 
 ### Categories
 
@@ -112,6 +119,44 @@ Fields: `id`, `name`, `type` (`class`, `club`, `work`, `personal`, `other`; defa
 * Unknown or read-only fields (`id`, `created_at`, anything else) are rejected with `400`.
 * **Deleting a category that tasks still use returns `409`** rather than silently
   uncategorizing those tasks. Reassign or delete the tasks first.
+
+### Tasks
+
+Fields: `id`, `title` (1-200 chars), `description` (default `""`, max 5000),
+`category_id` (`null` or an existing category), `priority` (`low`, `normal`,
+`high`, `urgent`; default `normal`), `status` (`open`, `completed`, `cancelled`;
+default `open`), `due_at`, `due_date`, `estimated_minutes` (`null` or an integer
+from 1 to 1,000,000), `created_at`, `updated_at`, `completed_at`.
+
+* **Deadlines:** a task has `due_at` (a timestamp) *or* `due_date` (a date), never
+  both. Sending both is `400`. To switch a task from one to the other with `PATCH`,
+  set the old one to `null` in the same request, e.g.
+  `{"due_date": null, "due_at": "2026-10-24T17:00"}`. The server never guesses.
+* `due_at` requires a time (`2026-10-24T17:00`, `2026-10-24 17:00`,
+  `2026-10-24T17:00:00-07:00`, `...Z`); a bare date is rejected. See *Time handling*.
+  Fractional seconds are truncated.
+* **Status and `completed_at`:** `completed_at` is read-only and managed by the
+  server: set when a task becomes `completed` (via `complete` or `PATCH status`),
+  cleared when it leaves that status. Re-completing does not move the timestamp.
+* Unknown or read-only fields (`id`, `completed_at`, `created_at`, `updated_at`)
+  are rejected with `400`. Any non-empty `PATCH` bumps `updated_at`.
+
+**List query parameters** (each validated; unknown or repeated parameters are `400`):
+
+| Parameter | Meaning |
+|---|---|
+| `category_id` | Integer. A nonexistent id just yields an empty list |
+| `status`, `priority` | One value from the enums above |
+| `due_before`, `due_after` | `YYYY-MM-DD`, **inclusive**, compared with the deadline's *local calendar date*. Tasks with no deadline never match |
+| `sort` | `due` (default), `-due`, `priority` (low first), `-priority` (urgent first), `created`, `-created` |
+| `limit` | 1-200, default 50 |
+| `offset` | >= 0, default 0 |
+
+**Ordering rules.** By deadline: the effective deadline is `due_at`, or the *end* of
+the local day for `due_date`, so a date-only task sorts after timed tasks on the
+same date. Tasks with no deadline always sort last. Priority sorts break ties by
+deadline, then id. Every sort ends with `id` ascending, so ordering is deterministic.
+With no `status` filter the API returns tasks in every status.
 
 ## Tests
 
